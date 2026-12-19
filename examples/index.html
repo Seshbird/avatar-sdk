@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<title>Seshbird avatar example</title>
+<video id="face" playsinline width="512" height="512" style="background:#000"></video>
+<p>
+  <button id="talk">Start (talk)</button>
+  <button id="managed">Start (conversation)</button>
+  <button id="stop" disabled>End</button>
+</p>
+<form id="say"><input id="line" placeholder="Something to say" size="50" /> <button>Say</button></form>
+<p id="status"></p>
+<ol id="transcript"></ol>
+<script type="module">
+  import { createClient, AvatarEvent } from "/sdk.js";
+  let client = null;
+  const $ = (id) => document.getElementById(id);
+
+  async function start(mode) {
+    const r = await fetch(`/avatar-session?mode=${mode}`, { method: "POST" });
+    const body = await r.json();
+    if (!r.ok) return ($("status").textContent = body.error);
+    client = createClient(body.session_token);
+    client.addListener(AvatarEvent.STATUS, (m) => ($("status").textContent = m));
+    client.addListener(AvatarEvent.ERROR, (m) => ($("status").textContent = m));
+    client.addListener(AvatarEvent.MESSAGE_HISTORY_UPDATED, (msgs) => {
+      $("transcript").replaceChildren(...msgs.map((m) => Object.assign(document.createElement("li"), { textContent: `${m.role}: ${m.content}` })));
+    });
+    client.addListener(AvatarEvent.CONNECTION_CLOSED, (reason) => {
+      $("status").textContent = `Ended: ${reason}`;
+      $("stop").disabled = true;
+    });
+    await client.streamToVideoElement("face");
+    $("status").textContent = "Live";
+    $("stop").disabled = false;
+  }
+
+  $("talk").onclick = () => start("talk");
+  $("managed").onclick = () => start("managed");
+  $("stop").onclick = () => client?.stopStreaming();
+  $("say").onsubmit = (e) => {
+    e.preventDefault();
+    client?.talk($("line").value);
+    $("line").value = "";
+  };
+</script>
+</html>
